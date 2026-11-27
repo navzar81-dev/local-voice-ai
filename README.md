@@ -1,6 +1,6 @@
 # Local Voice AI
 
-> **100% offline, low-latency conversational voice AI + action package** combining **faster-whisper (STT)**, **Ollama (streaming LLM)**, **Kokoro-82M (natural TTS)**, **embedded [Agent-Reach](https://github.com/Panniantong/Agent-Reach)**, **Hermes-style SQLite FTS5 memory** (inspired by [hermes-agent](https://github.com/NousResearch/hermes-agent)), and **Nod-style Human-in-the-Loop (HITL) permissions** (inspired by [n8n-io/nod](https://github.com/n8n-io/nod)) — plus a zero-backend **WebGPU/WASM browser template**.
+> **100% offline, low-latency conversational voice AI + action package** combining **faster-whisper (STT)**, **Ollama (streaming LLM)**, **Kokoro-82M (natural TTS)**, **embedded [Agent-Reach](https://github.com/Panniantong/Agent-Reach)**, **Hermes-style SQLite FTS5 memory** (inspired by [hermes-agent](https://github.com/NousResearch/hermes-agent)), and **Nod-style Human-in-the-Loop (HITL) permissions** (inspired by [n8n-io/nod](https://github.com/n8n-io/nod)) — plus a zero-backend **WebGPU/WASM browser template. Its for vibe coders or developers who want to quickly plug in a Voice AI Functionality with Agentic Skills as a single skill and dependecies taken care of.**.
 
 **Installable as a portable Agent Skill in one command** across Antigravity, Claude Code, Cursor, Windsurf, OpenClaw, and any `.agents/skills`-compatible coding platform.
 
