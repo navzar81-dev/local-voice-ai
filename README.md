@@ -53,9 +53,11 @@ flowchart LR
 | Layer | Engine / Model | Why It Was Chosen |
 | :--- | :--- | :--- |
 | **STT** | `faster-whisper` (`base.en`, `int8`) | Fast CPU inference with built-in Silero VAD filtering. |
-| **LLM** | `Ollama` (`qwen2.5:1.5b`) | Small footprint (~986 MB), fast CPU token rate, strong conversational accuracy. |
+| **LLM** | `Ollama` (`qwen2.5:1.5b`) | Small footprint (~986 MB), tool-calling support, fast CPU token rate. |
+| **Tools & Memory** | `Agent-Reach` + SQLite FTS5 | Zero-API-key web/URL/YouTube reach + local offline note recall. |
+| **Safety (HITL)** | `server/permissions.py` | First-run Human Choices modal (`allow` / `ask` / `deny`) + voice/UI approval for critical actions. |
 | **TTS** | `kokoro-onnx` (`Kokoro-82M v1.0`) | Natural human prosody (`af_heart`, `af_bella`, `am_adam`, etc.) in an 82M ONNX package. |
-| **Transport** | FastAPI + WebSockets | Supports hands-free barge-in interruption and standalone REST endpoints. |
+| **Transport** | FastAPI + WebSockets | Supports hands-free barge-in interruption, HITL approval events, and REST endpoints. |
 
 ---
 

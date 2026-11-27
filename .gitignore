@@ -7,6 +7,10 @@ __pycache__/
 # Downloaded model weights & local Ollama store (re-created by scripts/download_models.ps1)
 models/
 
+# Local user permission choices & sandboxed workspace files
+config/permissions.json
+workspace/
+
 # Environment & logs
 .env
 *.log
