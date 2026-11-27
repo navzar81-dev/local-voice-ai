@@ -1,8 +1,33 @@
 # Local Voice AI
 
-> **100% offline, low-latency conversational voice AI** combining **faster-whisper (STT)**, **Ollama (streaming LLM)**, and **Kokoro-82M (natural TTS)** — plus a zero-backend **WebGPU/WASM browser template**.
+> **100% offline, low-latency conversational voice AI + action package** combining **faster-whisper (STT)**, **Ollama (streaming LLM)**, **Kokoro-82M (natural TTS)**, **embedded [Agent-Reach](https://github.com/Panniantong/Agent-Reach)**, **Hermes-style SQLite FTS5 memory** (inspired by [hermes-agent](https://github.com/NousResearch/hermes-agent)), and **Nod-style Human-in-the-Loop (HITL) permissions** (inspired by [n8n-io/nod](https://github.com/n8n-io/nod)) — plus a zero-backend **WebGPU/WASM browser template**.
 
-Designed to run smoothly on standard consumer laptops (including CPU-only / integrated-GPU Windows machines) and to be plugged into any web app, desktop assistant, or Antigravity project.
+**Installable as a portable Agent Skill in one command** across Antigravity, Claude Code, Cursor, Windsurf, OpenClaw, and any `.agents/skills`-compatible coding platform.
+
+---
+
+## One-Command Skill Installation
+
+Install `local-voice-ai` as a reusable skill across your coding agents in one command:
+
+```bash
+# Universal Agent Skills CLI (Antigravity, Claude Code, Cursor, Windsurf, etc.)
+npx skills add navzar81-dev/local-voice-ai
+```
+
+Or install directly from this repository on Windows / macOS / Linux:
+
+```powershell
+# Windows (PowerShell): clones + registers skill for Antigravity, Claude Code, Cursor & .agents
+git clone https://github.com/navzar81-dev/local-voice-ai.git "$env:USERPROFILE\.local-voice-ai"; powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.local-voice-ai\scripts\install_skill.ps1"
+```
+
+```bash
+# macOS / Linux:
+git clone https://github.com/navzar81-dev/local-voice-ai.git ~/.local-voice-ai && bash ~/.local-voice-ai/scripts/install_skill.sh
+```
+
+Once installed, simply ask your coding agent in **any** project: *"Use the `local-voice-ai` skill to add offline voice conversation to this app."*
 
 ---
 
