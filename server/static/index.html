@@ -294,12 +294,48 @@
       return new Blob([buffer], { type: "audio/wav" });
     }
 
+    let workletNode = null;
+    let micSource = null;
+    let workletLoaded = false;
+
+    const WORKLET_CODE = `
+      class VadCaptureProcessor extends AudioWorkletProcessor {
+        constructor() {
+          super();
+          this._buf = new Float32Array(4096);
+          this._pos = 0;
+        }
+        process(inputs) {
+          const input = inputs[0]?.[0];
+          if (!input) return true;
+          for (let i = 0; i < input.length; i++) {
+            this._buf[this._pos++] = input[i];
+            if (this._pos >= this._buf.length) {
+              const out = this._buf;
+              this.port.postMessage(out, [out.buffer]);
+              this._buf = new Float32Array(4096);
+              this._pos = 0;
+            }
+          }
+          return true;
+        }
+      }
+      registerProcessor("vad-capture", VadCaptureProcessor);
+    `;
+
     async function startHandsFree() {
       if (!audioCtx) audioCtx = new AudioContext();
       if (audioCtx.state === "suspended") await audioCtx.resume();
+      if (!workletLoaded) {
+        const blobUrl = URL.createObjectURL(new Blob([WORKLET_CODE], { type: "application/javascript" }));
+        await audioCtx.audioWorklet.addModule(blobUrl);
+        URL.revokeObjectURL(blobUrl);
+        workletLoaded = true;
+      }
+
       micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      const source = audioCtx.createMediaStreamSource(micStream);
-      const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+      micSource = audioCtx.createMediaStreamSource(micStream);
+      workletNode = new AudioWorkletNode(audioCtx, "vad-capture");
 
       let speaking = false;
       let silenceFrames = 0;
@@ -307,9 +343,9 @@
       const THRESHOLD = 0.018;
       const SILENCE_LIMIT = 14;
 
-      processor.onaudioprocess = (e) => {
+      workletNode.port.onmessage = (e) => {
         if (!isListening) return;
-        const input = e.inputBuffer.getChannelData(0);
+        const input = e.data;
         let sum = 0;
         for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
         const rms = Math.sqrt(sum / input.length);
@@ -320,10 +356,10 @@
             if (isPlaying) { stopPlayback(); ws.send(JSON.stringify({ type: "interrupt" })); }
           }
           silenceFrames = 0;
-          chunks.push(new Float32Array(input));
+          chunks.push(input);
           metricsEl.textContent = "Listening (speech)...";
         } else if (speaking) {
-          chunks.push(new Float32Array(input));
+          chunks.push(input);
           silenceFrames++;
           if (silenceFrames >= SILENCE_LIMIT) {
             speaking = false;
@@ -339,8 +375,7 @@
         }
       };
 
-      source.connect(processor);
-      processor.connect(audioCtx.destination);
+      micSource.connect(workletNode);
       isListening = true;
       talkBtn.textContent = "Stop Hands-Free";
       talkBtn.className = "active";
@@ -348,6 +383,8 @@
 
     function stopHandsFree() {
       isListening = false;
+      if (workletNode) { workletNode.disconnect(); workletNode = null; }
+      if (micSource) { micSource.disconnect(); micSource = null; }
       if (micStream) micStream.getTracks().forEach(t => t.stop());
       talkBtn.textContent = "Start Hands-Free Conversation";
       talkBtn.className = "primary";
