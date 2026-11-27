@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local Voice AI — Offline Conversational Pipeline</title>
+  <style>
+    :root {
+      --bg: #0d1117; --card: #161b22; --border: #30363d;
+      --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff; --green: #3fb950; --red: #f85149;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--text);
+      display: flex; justify-content: center; padding: 24px;
+    }
+    .app { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 16px; }
+    .header { display: flex; justify-content: space-between; align-items: center; }
+    .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); color: var(--muted); }
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      background: var(--card); padding: 14px; border-radius: 12px; border: 1px solid var(--border);
+    }
+    button, select, input {
+      background: #21262d; color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 14px; font-size: 14px; cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: #0d1117; font-weight: 600; border: none; }
+    button.active { background: var(--green); color: #0d1117; font-weight: 600; border: none; }
+    button.danger { background: var(--red); color: #fff; border: none; }
+    .chat {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; min-height: 360px; max-height: 55vh; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .msg { padding: 10px 14px; border-radius: 10px; max-width: 85%; line-height: 1.45; }
+    .msg.user { align-self: flex-end; background: #1f6feb33; border: 1px solid #1f6feb66; }
+    .msg.assistant { align-self: flex-start; background: #21262d; border: 1px solid var(--border); }
+    .meta { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .text-bar { display: flex; gap: 8px; }
+    .text-bar input { flex: 1; cursor: text; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <h2 style="margin:0">Local Voice AI</h2>
+      <span id="status" class="badge">Connecting...</span>
+    </div>
+
+    <div class="controls">
+      <button id="talkBtn" class="primary">Start Hands-Free Conversation</button>
+      <select id="voiceSelect">
+        <option value="af_heart">af_heart (Natural Female)</option>
+        <option value="af_bella">af_bella (Warm Female)</option>
+        <option value="af_nicole">af_nicole (Soft Female)</option>
+        <option value="am_adam">am_adam (Natural Male)</option>
+        <option value="am_michael">am_michael (Deep Male)</option>
+        <option value="bf_emma">bf_emma (British Female)</option>
+        <option value="bm_george">bm_george (British Male)</option>
+      </select>
+      <button id="clearBtn">Clear</button>
+      <span id="metrics" class="badge">Idle</span>
+    </div>
+
+    <div id="chat" class="chat"></div>
+
+    <form id="textForm" class="text-bar">
+      <input id="textInput" type="text" placeholder="Or type a message and press Enter..." />
+      <button type="submit">Send</button>
+    </form>
+  </div>
+
+  <script>
+    const statusEl = document.getElementById("status");
+    const talkBtn = document.getElementById("talkBtn");
+    const voiceSelect = document.getElementById("voiceSelect");
+    const clearBtn = document.getElementById("clearBtn");
+    const metricsEl = document.getElementById("metrics");
+    const chatEl = document.getElementById("chat");
+    const textForm = document.getElementById("textForm");
+    const textInput = document.getElementById("textInput");
+
+    let ws;
+    let audioCtx;
+    let micStream;
+    let isListening = false;
+    let playbackQueue = [];
+    let isPlaying = false;
+    let currentSource = null;
+    let currentAssistantEl = null;
+
+    function addMsg(role, text, meta = "") {
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      div.textContent = text;
+      if (meta) {
+        const m = document.createElement("div");
+        m.className = "meta";
+        m.textContent = meta;
+        div.appendChild(m);
+      }
+      chatEl.appendChild(div);
+      chatEl.scrollTop = chatEl.scrollHeight;
+      return div;
+    }
+
+    function stopPlayback() {
+      playbackQueue = [];
+      if (currentSource) {
+        try { currentSource.stop(); } catch {}
+        currentSource = null;
+      }
+      isPlaying = false;
+    }
+
+    async function playNext() {
+      if (isPlaying || playbackQueue.length === 0) return;
+      isPlaying = true;
+      const wavB64 = playbackQueue.shift();
+      const raw = Uint8Array.from(atob(wavB64), c => c.charCodeAt(0));
+      if (!audioCtx) audioCtx = new AudioContext();
+      const decoded = await audioCtx.decodeAudioData(raw.buffer);
+      const src = audioCtx.createBufferSource();
+      src.buffer = decoded;
+      src.connect(audioCtx.destination);
+      currentSource = src;
+      src.onended = () => {
+        currentSource = null;
+        isPlaying = false;
+        playNext();
+      };
+      src.start();
+    }
+
+    function connectWS() {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      ws = new WebSocket(`${proto}://${location.host}/ws/voice`);
+      ws.onopen = () => { statusEl.textContent = "Connected (Offline)"; };
+      ws.onclose = () => { statusEl.textContent = "Disconnected"; setTimeout(connectWS, 1500); };
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "transcript") {
+          addMsg("user", msg.text, `STT: ${msg.stt_ms} ms`);
+          currentAssistantEl = addMsg("assistant", "");
+        } else if (msg.type === "audio") {
+          if (!currentAssistantEl) currentAssistantEl = addMsg("assistant", "");
+          currentAssistantEl.textContent += (currentAssistantEl.textContent ? " " : "") + msg.text;
+          chatEl.scrollTop = chatEl.scrollHeight;
+          if (msg.first_audio_ms) {
+            metricsEl.textContent = `First audio: ${msg.first_audio_ms} ms | TTS: ${msg.tts_ms} ms`;
+          }
+          playbackQueue.push(msg.wav_b64);
+          playNext();
+        } else if (msg.type === "done") {
+          currentAssistantEl = null;
+        } else if (msg.type === "cleared") {
+          chatEl.innerHTML = "";
+        } else if (msg.type === "error") {
+          addMsg("assistant", `Error: ${msg.message}`);
+        }
+      };
+    }
+
+    // Encode Float32 PCM to 16-bit WAV for fast transfer to faster-whisper
+    function encodeWAV(samples, sampleRate) {
+      const buffer = new ArrayBuffer(44 + samples.length * 2);
+      const view = new DataView(buffer);
+      const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + samples.length * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, samples.length * 2, true);
+      let offset = 44;
+      for (let i = 0; i < samples.length; i++, offset += 2) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+      }
+      return new Blob([buffer], { type: "audio/wav" });
+    }
+
+    async function startHandsFree() {
+      if (!audioCtx) audioCtx = new AudioContext();
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const source = audioCtx.createMediaStreamSource(micStream);
+      const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+
+      let speaking = false;
+      let silenceFrames = 0;
+      let chunks = [];
+      const THRESHOLD = 0.018;
+      const SILENCE_LIMIT = 14; // ~1.2s at 4096/48kHz
+
+      processor.onaudioprocess = (e) => {
+        if (!isListening) return;
+        const input = e.inputBuffer.getChannelData(0);
+        let sum = 0;
+        for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+        const rms = Math.sqrt(sum / input.length);
+
+        if (rms > THRESHOLD) {
+          if (!speaking) {
+            speaking = true;
+            // Interrupt assistant if user starts talking
+            if (isPlaying) {
+              stopPlayback();
+              ws.send(JSON.stringify({ type: "interrupt" }));
+            }
+          }
+          silenceFrames = 0;
+          chunks.push(new Float32Array(input));
+          metricsEl.textContent = "Listening (speech)...";
+        } else if (speaking) {
+          chunks.push(new Float32Array(input));
+          silenceFrames++;
+          if (silenceFrames >= SILENCE_LIMIT) {
+            speaking = false;
+            silenceFrames = 0;
+            const totalLen = chunks.reduce((a, c) => a + c.length, 0);
+            const merged = new Float32Array(totalLen);
+            let pos = 0;
+            for (const c of chunks) { merged.set(c, pos); pos += c.length; }
+            chunks = [];
+            metricsEl.textContent = "Thinking...";
+            ws.send(encodeWAV(merged, audioCtx.sampleRate));
+          }
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(audioCtx.destination);
+      isListening = true;
+      talkBtn.textContent = "Stop Hands-Free";
+      talkBtn.className = "active";
+    }
+
+    function stopHandsFree() {
+      isListening = false;
+      if (micStream) micStream.getTracks().forEach(t => t.stop());
+      talkBtn.textContent = "Start Hands-Free Conversation";
+      talkBtn.className = "primary";
+      metricsEl.textContent = "Idle";
+    }
+
+    talkBtn.onclick = () => isListening ? stopHandsFree() : startHandsFree();
+    voiceSelect.onchange = () => ws?.send(JSON.stringify({ type: "config", voice: voiceSelect.value }));
+    clearBtn.onclick = () => { stopPlayback(); ws?.send(JSON.stringify({ type: "clear" })); };
+    textForm.onsubmit = (e) => {
+      e.preventDefault();
+      const val = textInput.value.trim();
+      if (!val) return;
+      textInput.value = "";
+      stopPlayback();
+      ws.send(JSON.stringify({ type: "text", text: val }));
+    };
+
+    connectWS();
+  </script>
+</body>
+</html>

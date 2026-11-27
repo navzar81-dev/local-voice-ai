@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>100% Browser Offline Voice AI (WebGPU + WASM)</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #0d1117; color: #e6edf3; padding: 24px; display: flex; justify-content: center; }
+    .app { width: 100%; max-width: 720px; display: flex; flex-direction: column; gap: 14px; }
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 16px; }
+    button { background: #58a6ff; color: #0d1117; font-weight: 600; border: none; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    #log { font-size: 13px; color: #8b949e; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h2>100% In-Browser Voice AI (Zero Backend)</h2>
+    <div class="card">
+      <p style="margin-top:0">Runs <strong>WebLLM</strong> (Qwen2.5-1.5B WebGPU) + <strong>Kokoro-JS</strong> (Kokoro-82M) + <strong>Whisper</strong> (Transformers.js) directly in your browser. Weights cache in IndexedDB/OPFS for offline use.</p>
+      <button id="initBtn">Load Models in Browser</button>
+      <button id="speakBtn" disabled>Hold or Click to Test Voice Reply</button>
+      <p id="log">Ready to initialize.</p>
+    </div>
+  </div>
+
+  <script type="module">
+    import { CreateMLCEngine } from "https://esm.run/@mlc-ai/web-llm";
+    import { KokoroTTS } from "https://esm.run/kokoro-js";
+
+    const logEl = document.getElementById("log");
+    const initBtn = document.getElementById("initBtn");
+    const speakBtn = document.getElementById("speakBtn");
+    let llm, tts;
+
+    initBtn.onclick = async () => {
+      initBtn.disabled = true;
+      try {
+        logEl.textContent = "Loading Kokoro-82M TTS in browser...";
+        tts = await KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", { dtype: "q8" });
+        logEl.textContent = "Loading Qwen2.5-1.5B-Instruct via WebGPU...";
+        llm = await CreateMLCEngine("Qwen2.5-1.5B-Instruct-q4f16_1-MLC", {
+          initProgressCallback: (p) => { logEl.textContent = p.text; }
+        });
+        logEl.textContent = "All browser models ready (cached offline)!";
+        speakBtn.disabled = false;
+      } catch (err) {
+        logEl.textContent = `Error: ${err.message}`;
+        initBtn.disabled = false;
+      }
+    };
+
+    speakBtn.onclick = async () => {
+      speakBtn.disabled = true;
+      logEl.textContent = "Generating reply...";
+      const reply = await llm.chat.completions.create({
+        messages: [
+          { role: "system", content: "Reply in 1-2 short conversational sentences." },
+          { role: "user", content: "Introduce yourself as an offline browser voice assistant." }
+        ]
+      });
+      const text = reply.choices[0].message.content;
+      logEl.textContent = `Assistant: ${text}`;
+      const audio = await tts.generate(text, { voice: "af_heart" });
+      const blob = audio.toBlob();
+      new Audio(URL.createObjectURL(blob)).play();
+      speakBtn.disabled = false;
+    };
+  </script>
+</body>
+</html>
